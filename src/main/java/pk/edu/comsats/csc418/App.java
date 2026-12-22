@@ -1,5 +1,5 @@
 package pk.edu.comsats.csc418;
-
+ 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -10,15 +10,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
-
+ 
 public class App {
-
+ 
     private static final Calculator CALC = new Calculator();
+    private static final Score SCORE = new Score();
     private static final Map<String, AtomicLong> REQUESTS = new TreeMap<>();
-
+ 
     public static void main(String[] args) throws IOException {
         String regNo = System.getenv().getOrDefault("REG_NO", "unknown");
-
+ 
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
         server.createContext("/", ex -> send(ex, "/", 200,
                 "ShopCalc - RegNo: " + regNo + "\n"));
@@ -28,12 +29,12 @@ public class App {
         server.createContext("/multiply", ex -> calc(ex, "multiply"));
         server.createContext("/divide", ex -> calc(ex, "divide"));
         server.createContext("/metrics", App::metrics);
-        // TODO (R1): add the /score endpoint with your personal formula
-
+        server.createContext("/score", App::score);
+ 
         server.start();
         System.out.println("ShopCalc running on port 8080");
     }
-
+ 
     private static void calc(HttpExchange ex, String op) throws IOException {
         String path = "/" + op;
         try {
@@ -51,7 +52,17 @@ public class App {
             send(ex, path, 400, "Error: " + e.getMessage() + "\n");
         }
     }
-
+ 
+    /** /score?x= : returns x * K + C, or HTTP 400 if x is missing or not a number. */
+    private static void score(HttpExchange ex) throws IOException {
+        try {
+            int x = Integer.parseInt(query(ex.getRequestURI().getRawQuery()).get("x"));
+            send(ex, "/score", 200, SCORE.score(x) + "\n");
+        } catch (NumberFormatException e) {
+            send(ex, "/score", 400, "Error: x must be an integer\n");
+        }
+    }
+ 
     /** Prometheus text format: one counter per endpoint. */
     private static void metrics(HttpExchange ex) throws IOException {
         StringBuilder sb = new StringBuilder();
@@ -70,7 +81,7 @@ public class App {
             os.write(bytes);
         }
     }
-
+ 
     static Map<String, String> query(String raw) {
         Map<String, String> m = new HashMap<>();
         if (raw == null) {
@@ -82,7 +93,7 @@ public class App {
         }
         return m;
     }
-
+ 
     static void send(HttpExchange ex, String endpoint, int code, String body) throws IOException {
         synchronized (REQUESTS) {
             REQUESTS.computeIfAbsent(endpoint, k -> new AtomicLong()).incrementAndGet();
